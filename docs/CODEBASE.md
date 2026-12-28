@@ -15,25 +15,31 @@ task-assistant-fc/
 │   │   │   ├── loop.py                # AgentOrchestrator hop loop & guardrails
 │   │   │   ├── provider.py            # LLMProvider protocol + OpenAIProvider adapter
 │   │   │   └── schemas.py             # Strict JSON Schemas + Pydantic arg models
+│   │   ├── api/
+│   │   │   └── deps.py                # get_current_user & require_permission FastAPI deps
 │   │   ├── core/
-│   │   │   ├── config.py              # Env-based Pydantic Settings
-│   │   │   └── logging.py             # Thread-safe, redacted JSON TraceRecorder
+│   │   │   ├── config.py              # Env-based Pydantic Settings (incl. RBAC/auth)
+│   │   │   ├── logging.py             # Thread-safe, redacted JSON TraceRecorder
+│   │   │   ├── rbac.py                # Roles, permissions, tool access matrix
+│   │   │   └── security.py            # scrypt password hashing & HMAC-SHA256 tokens
 │   │   ├── db/
-│   │   │   ├── models.py              # SQLAlchemy Task ORM model
+│   │   │   ├── models.py              # SQLAlchemy User & Task ORM models
 │   │   │   └── session.py             # Engine, SessionLocal, init_db, get_db
 │   │   ├── services/
-│   │   │   └── tasks.py               # Shared CRUD domain service & exceptions
-│   │   └── main.py                    # FastAPI app, CORS, lifespan, REST routes
+│   │   │   ├── tasks.py               # Shared CRUD + delete domain service
+│   │   │   └── users.py               # Auth, bootstrap admin, demo seeding & role admin
+│   │   └── main.py                    # FastAPI app, CORS, lifespan, auth & RBAC routes
 │   ├── tests/
 │   │   ├── conftest.py                # Shared db_factory, dispatcher & ScriptedProvider fixtures
 │   │   ├── integration/
-│   │   │   └── test_api.py            # FastAPI CRUD, 422, 404, 503, mocked /chat, CORS tests
+│   │   │   └── test_api.py            # Auth, full RBAC matrix, CRUD, 422, 404, 503, CORS tests
 │   │   └── unit/
 │   │       ├── test_schemas.py        # Task 1: strict JSON Schemas & Pydantic constraints
 │   │       ├── test_dispatch_loop.py  # Task 2: single/multi-hop loop, hop limit & trace save
 │   │       ├── test_parallel_calls.py # Task 3: barrier concurrency, ordering & write safety
 │   │       ├── test_error_paths.py    # Task 4: error envelopes, sanitization & self-correction
 │   │       ├── test_guardrails.py     # Budgets, quarantine, timeout, retry, redaction, OpenAIProvider
+│   │       ├── test_rbac.py           # RBAC matrix, scrypt/HMAC, tool filtering & demo seeding
 │   │       └── test_task_service.py   # Domain service lifecycle & validation rules
 │   ├── .dockerignore                  # Excludes caches, venv, .env, *.db
 │   ├── cli_runner.py                  # Deterministic runner generating traces/

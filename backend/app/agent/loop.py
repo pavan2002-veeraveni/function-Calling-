@@ -8,9 +8,10 @@ from typing import Any
 
 from app.agent.dispatcher import ToolDispatcher
 from app.agent.provider import LLMProvider, ProviderTimeoutError, TransientProviderError
-from app.agent.schemas import TOOL_SCHEMAS
+from app.agent.schemas import get_tool_schemas_for_role
 from app.core.config import settings
 from app.core.logging import TraceRecorder
+from app.core.rbac import Role, parse_role
 
 
 @dataclass
@@ -40,13 +41,21 @@ class AgentOrchestrator:
         self.max_input_chars = max_input_chars
         self.max_output_chars = max_output_chars
 
-    def run(self, user_message: str, save_trace: bool = False, trace_filename: str | None = None) -> AgentResponse:
+    def run(
+        self,
+        user_message: str,
+        save_trace: bool = False,
+        trace_filename: str | None = None,
+        actor_role: str | Role = Role.ADMIN,
+    ) -> AgentResponse:
         trace_id = uuid.uuid4().hex[:12]
         trace = TraceRecorder(trace_id)
         activity: list[dict[str, Any]] = []
+        role = parse_role(actor_role)
+        tools = get_tool_schemas_for_role(role)
 
         if not user_message.strip() or len(user_message) > self.max_input_chars:
-            trace.record("budget_rejected", reason="input_budget_exceeded", input_chars=len(user_message))
+            trace.record("budget_rejected", reason="input_budget_exceeded", actor_role=role.value, input_chars=len(user_message))
             if save_trace:
                 trace.save(filename=trace_filename)
             return AgentResponse(
@@ -68,7 +77,7 @@ class AgentOrchestrator:
         ]
 
         for hop in range(1, self.max_hops + 1):
-            turn, err_status = self._call_with_retry(messages, trace, hop)
+            turn, err_status = self._call_with_retry(messages, tools, trace, hop, role)
             if err_status is not None or turn is None:
                 if save_trace:
                     trace.save(filename=trace_filename)
@@ -103,7 +112,7 @@ class AgentOrchestrator:
                 ],
             })
 
-            results = self.dispatcher.dispatch_batch(turn.tool_calls, trace)
+            results = self.dispatcher.dispatch_batch(turn.tool_calls, trace, actor_role=role)
             for res in results:
                 activity.append({
                     "call_id": res.call_id,
@@ -128,15 +137,23 @@ class AgentOrchestrator:
             status="hop_limit",
         )
 
-    def _call_with_retry(self, messages: list[dict[str, Any]], trace: TraceRecorder, hop: int):
+    def _call_with_retry(
+        self,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]],
+        trace: TraceRecorder,
+        hop: int,
+        role: Role,
+    ):
         for attempt in range(1, self.max_retries + 1):
             start = time.perf_counter()
             try:
-                turn = self.provider.complete(messages, TOOL_SCHEMAS, timeout=self.timeout_seconds)
+                turn = self.provider.complete(messages, tools, timeout=self.timeout_seconds)
                 trace.record(
                     "model_call",
                     hop=hop,
                     attempt=attempt,
+                    actor_role=role.value,
                     tool_call_count=len(turn.tool_calls),
                     duration_ms=round((time.perf_counter() - start) * 1000, 2),
                 )

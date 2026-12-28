@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.agent.errors import make_tool_error, make_tool_success
 from app.agent.schemas import CreateTaskArgs, ListTasksArgs, UpdateTaskArgs
 from app.core.logging import TraceRecorder
+from app.core.rbac import Role, TOOL_REQUIRED_PERMISSION, has_permission, parse_role
 from app.services import tasks as task_service
 
 
@@ -54,15 +55,30 @@ class ToolDispatcher:
         with self._db_factory() as db:
             return task_service.update_task(db, task_id=args.task_id, status=args.status)
 
-    def dispatch_one(self, call: ToolCallRequest, trace: TraceRecorder) -> ToolCallResult:
+    def dispatch_one(
+        self,
+        call: ToolCallRequest,
+        trace: TraceRecorder,
+        actor_role: str | Role = Role.ADMIN,
+    ) -> ToolCallResult:
         start = time.perf_counter()
+        role = parse_role(actor_role)
         if call.name not in self._registry:
             payload = make_tool_error(
                 "unknown_tool",
                 f"Tool '{call.name}' is not allowlisted.",
                 recoverable=True,
             )
-            return self._finish(call, payload, start, trace)
+            return self._finish(call, payload, start, trace, role)
+
+        required_perm = TOOL_REQUIRED_PERMISSION.get(call.name)
+        if required_perm is not None and not has_permission(role, required_perm):
+            payload = make_tool_error(
+                "forbidden",
+                f"Role '{role.value}' lacks permission '{required_perm.value}' to execute '{call.name}'.",
+                recoverable=False,
+            )
+            return self._finish(call, payload, start, trace, role)
 
         try:
             parsed = json.loads(call.raw_arguments)
@@ -74,7 +90,7 @@ class ToolDispatcher:
                 "Tool arguments could not be parsed as a valid JSON object.",
                 recoverable=True,
             )
-            return self._finish(call, payload, start, trace)
+            return self._finish(call, payload, start, trace, role)
 
         schema_cls, handler = self._registry[call.name]
         try:
@@ -85,7 +101,7 @@ class ToolDispatcher:
                 f"Arguments for '{call.name}' failed schema validation.",
                 recoverable=True,
             )
-            return self._finish(call, payload, start, trace)
+            return self._finish(call, payload, start, trace, role)
 
         try:
             result = handler(validated)
@@ -101,14 +117,19 @@ class ToolDispatcher:
                 recoverable=True,
             )
 
-        return self._finish(call, payload, start, trace)
+        return self._finish(call, payload, start, trace, role)
 
-    def dispatch_batch(self, calls: list[ToolCallRequest], trace: TraceRecorder) -> list[ToolCallResult]:
+    def dispatch_batch(
+        self,
+        calls: list[ToolCallRequest],
+        trace: TraceRecorder,
+        actor_role: str | Role = Role.ADMIN,
+    ) -> list[ToolCallResult]:
         if len(calls) > 1 and all(c.name in READ_ONLY_TOOLS for c in calls):
             with ThreadPoolExecutor(max_workers=min(len(calls), 4)) as pool:
-                futures = [pool.submit(self.dispatch_one, c, trace) for c in calls]
+                futures = [pool.submit(self.dispatch_one, c, trace, actor_role) for c in calls]
                 return [f.result() for f in futures]
-        return [self.dispatch_one(c, trace) for c in calls]
+        return [self.dispatch_one(c, trace, actor_role) for c in calls]
 
     def _finish(
         self,
@@ -116,12 +137,14 @@ class ToolDispatcher:
         payload: dict[str, Any],
         start: float,
         trace: TraceRecorder,
+        role: Role,
     ) -> ToolCallResult:
         duration_ms = round((time.perf_counter() - start) * 1000, 2)
         trace.record(
             "tool_call",
             call_id=call.call_id,
             tool_name=call.name,
+            actor_role=role.value,
             ok=payload["ok"],
             error_code=None if payload["ok"] else payload["error"]["code"],
             duration_ms=duration_ms,

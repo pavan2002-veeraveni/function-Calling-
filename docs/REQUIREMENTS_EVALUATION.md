@@ -8,7 +8,7 @@ This report evaluates the **Task Assistant** application honestly and rigorously
 | --- | :---: | --- | --- |
 | Working code | 25 | **PASS (100%)** | Local Python 3.13 + containerized Python 3.11.18 + Docker Compose (Postgres 16 + FastAPI + nginx/React) all boot healthy and pass end-to-end smoke tests without manual patching. |
 | Correctness of the core technique | 20 | **PASS (100%)** | Native OpenAI-compatible `tools` JSON Schemas (`strict: true`), real multi-hop dispatch loop in `AgentOrchestrator`, concurrent read execution in `ThreadPoolExecutor`, and real SQLAlchemy persistence. |
-| Testing and evidence | 15 | **PASS (100%)** | **57/57 passing pytest tests** across 7 focused test modules (unit + integration) covering success & failure cases for Tasks 1–4, guardrails, domain service, `OpenAIProvider`, and FastAPI endpoints, plus reproducible `cli_runner.py` output and 3 saved JSON traces. |
+| Testing and evidence | 15 | **PASS (100%)** | **65/65 passing pytest tests** across 8 focused test modules (unit + integration + RBAC/security) covering success & failure cases for Tasks 1–4, guardrails, domain service, `OpenAIProvider`, scrypt/HMAC auth, demo seeding, and full 4-role API matrix, plus reproducible `cli_runner.py` output and 3 saved JSON traces. |
 | Robustness | 15 | **PASS (100%)** | Hard hop limit, per-call timeout, capped exponential-backoff retries, input/output character budgets, empty/oversized response quarantine, unknown/malformed/invalid/not_found/execution-exception envelopes with zero traceback leakage. |
 | Measurement | 10 | **PASS (100%)** | Measured tool latencies, concurrency overlap timings, test runtimes, bundle sizes, and error counts recorded below and in `traces/*.json`. |
 | Traceability | 10 | **PASS (100%)** | Thread-safe `TraceRecorder` logs UTC timestamp, `trace_id`, event type, hop, attempt, `call_id`, `tool_name`, `ok`, `error_code`, and `duration_ms` with secret redaction — saved to `traces/` and displayed live in the UI inspector. |
@@ -78,10 +78,9 @@ This report evaluates the **Task Assistant** application honestly and rigorously
 
 | Check | Result | Measurement |
 | --- | --- | --- |
-| Backend `pytest -v` (Docker Python 3.11.18) | **57/57 PASSED** | `2.96 s` |
-| Backend `pytest -v` (Host Python 3.13.15) | **57/57 PASSED** | `6.64 s` |
-| Frontend `tsc --noEmit` | **PASS** | 0 errors |
-| Frontend `vite build` | **PASS** | `dist/assets/index-*.css` `21.14 kB` (`4.66 kB` gzip), JS `164.12 kB` (`51.69 kB` gzip) |
+| Backend `pytest -v` (Docker Python 3.11.18) | **65/65 PASSED** | `4.05 s` |
+| Backend `pytest -v` (Host Python 3.13.15) | **65/65 PASSED** | `7.17 s` |
+| Frontend `tsc && vite build` | **PASS** | `dist/assets/index-*.css` `26.67 kB` (`5.41 kB` gzip), JS `180.84 kB` (`55.23 kB` gzip) |
 | Docker Compose build (`backend` + `frontend`) | **PASS** | Both images built cleanly |
 | Docker Compose live smoke test | **PASS** | All 3 containers healthy; `/healthz` `200 text/plain ok`; SPA `200`; proxied `/api/health` `200`; `PATCH /999` `404`; `POST /api/agent/chat` `503`; CRUD round-trip `POST → PATCH` succeeded |
 | Secret hygiene scan | **PASS** | `Clean: no secrets found` |
@@ -91,7 +90,7 @@ This report evaluates the **Task Assistant** application honestly and rigorously
 - **Full-Stack CI/CD Pipeline:** `.github/workflows/ci-cd.yml` (single unified workflow: secret hygiene → backend CI + traces → frontend CI → Docker build & live Compose smoke test → GHCR publish → gated production deploy).
 - **Docker:** Production-ready `backend/Dockerfile` (non-root + healthcheck), multi-stage `frontend/Dockerfile` (`node:20-alpine` → `nginx:1.27-alpine`), `frontend/nginx.conf`, `.dockerignore` files, and 3-service `docker-compose.yml` with configurable ports.
 - **Documentation (`docs/`):** 8 Markdown files covering index, architecture, system design, codebase, implementation plan, API/schemas, CI/CD & Docker, and this evaluation report.
-- **UI Styling:** Responsive light executive workspace with KPI metrics, filter tabs, AI chat stream, tool activity inspector, and error/setup callouts.
+- **RBAC & Security:** Full 4-role matrix (`admin`, `manager`, `member`, `viewer`) enforced across API routes, LLM tool schema filtering, runtime `ToolDispatcher`, traces, and UI; `scrypt` password hashing, HMAC-SHA256 tokens with enforced non-empty secret, and one-click demo logins (toggleable via `SEED_DEMO_USERS`). See [RBAC.md](./RBAC.md).
 
 ## 6. Remaining Manual / Optional Items (Outside Code Automation)
 

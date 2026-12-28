@@ -1,6 +1,8 @@
 from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.core.rbac import Role, allowed_tool_names
+
 
 class CreateTaskArgs(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -71,3 +73,9 @@ TOOL_SCHEMAS: list[dict] = [
         },
     },
 ]
+
+
+def get_tool_schemas_for_role(role: str | Role) -> list[dict]:
+    """Return strict JSON Schemas filtered to tools permitted for the given RBAC role."""
+    permitted = set(allowed_tool_names(role))
+    return [schema for schema in TOOL_SCHEMAS if schema["function"]["name"] in permitted]

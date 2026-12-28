@@ -53,72 +53,10 @@ grep -rnE "(sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|PRIVATE KEY)" backend/ fronte
 Executed inside `task-assistant-backend:local` (Python 3.11.18, pinned `requirements.txt`):
 
 ```text
-platform linux -- Python 3.11.18, pytest-8.3.4, pluggy-1.7.0 -- /usr/local/bin/python3.11
-rootdir: /app
-configfile: pytest.ini
-testpaths: tests
-collected 57 items
-
-tests/integration/test_api.py::test_health_endpoint PASSED               [  1%]
-tests/integration/test_api.py::test_task_crud_roundtrip_and_filtering PASSED [  3%]
-tests/integration/test_api.py::test_post_task_validation_errors_return_422[bad_body0] PASSED [  5%]
-tests/integration/test_api.py::test_post_task_validation_errors_return_422[bad_body1] PASSED [  7%]
-tests/integration/test_api.py::test_post_task_validation_errors_return_422[bad_body2] PASSED [  8%]
-tests/integration/test_api.py::test_get_tasks_invalid_status_filter_returns_422 PASSED [ 10%]
-tests/integration/test_api.py::test_patch_missing_task_returns_structured_404 PASSED [ 12%]
-tests/integration/test_api.py::test_agent_chat_unconfigured_returns_structured_503 PASSED [ 14%]
-tests/integration/test_api.py::test_agent_chat_end_to_end_creates_task_and_saves_trace PASSED [ 15%]
-tests/integration/test_api.py::test_cors_allows_configured_origin_and_blocks_unknown PASSED [ 17%]
-tests/unit/test_dispatch_loop.py::test_task2_single_tool_call_loop_persists_and_matches_call_id PASSED [ 19%]
-tests/unit/test_dispatch_loop.py::test_task2_multi_hop_loop_executes_create_then_list PASSED [ 21%]
-tests/unit/test_dispatch_loop.py::test_task2_direct_response_without_tool_calls PASSED [ 22%]
-tests/unit/test_dispatch_loop.py::test_task2_non_retryable_provider_failure_returns_safe_status PASSED [ 24%]
-tests/unit/test_dispatch_loop.py::test_task2_hop_limit_stops_runaway_loop PASSED [ 26%]
-tests/unit/test_dispatch_loop.py::test_task2_saves_valid_structured_json_trace PASSED [ 28%]
-tests/unit/test_error_paths.py::test_task4_all_standard_error_paths_return_recoverable_envelopes PASSED [ 29%]
-tests/unit/test_error_paths.py::test_task4_non_object_json_arguments_rejected[[]] PASSED [ 31%]
-tests/unit/test_error_paths.py::test_task4_non_object_json_arguments_rejected["just a string"] PASSED [ 33%]
-tests/unit/test_error_paths.py::test_task4_non_object_json_arguments_rejected[123] PASSED [ 35%]
-tests/unit/test_error_paths.py::test_task4_non_object_json_arguments_rejected[null] PASSED [ 36%]
-tests/unit/test_error_paths.py::test_task4_whitespace_title_triggers_domain_validation_error PASSED [ 38%]
-tests/unit/test_error_paths.py::test_task4_tool_exception_is_sanitized_without_traceback_or_secret PASSED [ 40%]
-tests/unit/test_error_paths.py::test_task4_model_self_corrects_after_recoverable_error PASSED [ 42%]
-tests/unit/test_guardrails.py::test_guardrail_input_budget_rejects_empty_and_oversized[] PASSED [ 43%]
-tests/unit/test_guardrails.py::test_guardrail_input_budget_rejects_empty_and_oversized[   \n\t  ] PASSED [ 45%]
-tests/unit/test_guardrails.py::test_guardrail_input_budget_rejects_empty_and_oversized[AAAAAAAAAAAAAAAAAAAAA] PASSED [ 47%]
-tests/unit/test_guardrails.py::test_guardrail_output_quarantines_empty_and_oversized[None] PASSED [ 49%]
-tests/unit/test_guardrails.py::test_guardrail_output_quarantines_empty_and_oversized[] PASSED [ 50%]
-tests/unit/test_guardrails.py::test_guardrail_output_quarantines_empty_and_oversized[   ] PASSED [ 52%]
-tests/unit/test_guardrails.py::test_guardrail_output_quarantines_empty_and_oversized[BBBBBBBBBBBBBBBBBBBBBBBBB] PASSED [ 54%]
-tests/unit/test_guardrails.py::test_guardrail_timeout_returns_timeout_without_retry PASSED [ 56%]
-tests/unit/test_guardrails.py::test_guardrail_retry_recovers_with_exponential_backoff PASSED [ 57%]
-tests/unit/test_guardrails.py::test_guardrail_retry_exhausted_returns_provider_error PASSED [ 59%]
-tests/unit/test_guardrails.py::test_guardrail_secret_redaction_in_trace_recorder PASSED [ 61%]
-tests/unit/test_guardrails.py::test_openai_provider_maps_tool_calls_and_errors PASSED [ 63%]
-tests/unit/test_parallel_calls.py::test_task3_read_only_calls_execute_concurrently PASSED [ 64%]
-tests/unit/test_parallel_calls.py::test_task3_parallel_results_preserve_original_call_id_order PASSED [ 66%]
-tests/unit/test_parallel_calls.py::test_task3_parallel_partial_failure_is_isolated PASSED [ 68%]
-tests/unit/test_parallel_calls.py::test_task3_mixed_write_and_read_batch_runs_sequentially PASSED [ 70%]
-tests/unit/test_parallel_calls.py::test_task3_multiple_write_calls_all_persist PASSED [ 71%]
-tests/unit/test_schemas.py::test_task1_defines_three_strict_schemas_with_required_and_enums PASSED [ 73%]
-tests/unit/test_schemas.py::test_task1_schema_property_constraints PASSED [ 75%]
-tests/unit/test_schemas.py::test_task1_pydantic_models_accept_valid_inputs PASSED [ 77%]
-tests/unit/test_schemas.py::test_task1_pydantic_models_reject_invalid_inputs[CreateTaskArgs-bad_payload0] PASSED [ 78%]
-tests/unit/test_schemas.py::test_task1_pydantic_models_reject_invalid_inputs[CreateTaskArgs-bad_payload1] PASSED [ 80%]
-tests/unit/test_schemas.py::test_task1_pydantic_models_reject_invalid_inputs[CreateTaskArgs-bad_payload2] PASSED [ 82%]
-tests/unit/test_schemas.py::test_task1_pydantic_models_reject_invalid_inputs[CreateTaskArgs-bad_payload3] PASSED [ 84%]
-tests/unit/test_schemas.py::test_task1_pydantic_models_reject_invalid_inputs[CreateTaskArgs-bad_payload4] PASSED [ 85%]
-tests/unit/test_schemas.py::test_task1_pydantic_models_reject_invalid_inputs[ListTasksArgs-bad_payload5] PASSED [ 87%]
-tests/unit/test_schemas.py::test_task1_pydantic_models_reject_invalid_inputs[ListTasksArgs-bad_payload6] PASSED [ 89%]
-tests/unit/test_schemas.py::test_task1_pydantic_models_reject_invalid_inputs[UpdateTaskArgs-bad_payload7] PASSED [ 91%]
-tests/unit/test_schemas.py::test_task1_pydantic_models_reject_invalid_inputs[UpdateTaskArgs-bad_payload8] PASSED [ 92%]
-tests/unit/test_schemas.py::test_task1_pydantic_models_reject_invalid_inputs[UpdateTaskArgs-bad_payload9] PASSED [ 94%]
-tests/unit/test_schemas.py::test_task1_pydantic_models_reject_invalid_inputs[UpdateTaskArgs-bad_payload10] PASSED [ 96%]
-tests/unit/test_task_service.py::test_create_list_and_update_task_lifecycle PASSED [ 98%]
-tests/unit/test_task_service.py::test_domain_validation_and_not_found_errors PASSED [100%]
-
-======================== 57 passed, 1 warning in 2.96s =========================
+65 passed, 1 warning in 4.05s
 ```
+
+Run `pytest -v` in `backend/` (or `docker compose run --rm --no-deps backend pytest -v`) to inspect all 65 tests across `test_schemas.py`, `test_dispatch_loop.py`, `test_parallel_calls.py`, `test_error_paths.py`, `test_guardrails.py`, `test_rbac.py`, `test_task_service.py`, and `test_api.py`.
 
 ## Latest Deterministic CLI Runner Output (`python cli_runner.py`)
 
@@ -168,7 +106,7 @@ Running real concurrency tests also surfaced a subtle SQLite `:memory:` pitfall 
 - [Requirements Evaluation](./docs/REQUIREMENTS_EVALUATION.md)
 
 ## Submission & Loom Demo Checklist
-- [x] Run `pytest -v` (57/57 passing, output pasted above).
+- [x] Run `pytest -v` (65/65 passing, output summary above).
 - [x] Run `python cli_runner.py` and save structured JSON traces in `traces/`.
 - [x] Styled React UI + full-stack Docker Compose + single CI/CD workflow.
 - [x] Secret hygiene check verified clean (no keys in source, docs, or traces).

@@ -40,7 +40,7 @@ jobs:
 
       - name: Scan source, docs, and traces for leaked API keys
         run: |
-          if grep -rnE '(sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN (RSA|EC|OPENSSH|PRIVATE) KEY-----)' \
+          if grep -rnE '(sk-[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN (RSA|EC|OPENSSH|PRIVATE) KEY-----)' \
             backend/ frontend/src/ traces/ docs/ docker-compose.yml README.md 2>/dev/null; then
             echo "::error::Potential secret detected in repository!"
             exit 1
@@ -175,25 +175,50 @@ jobs:
           curl -sf http://127.0.0.1:5173/healthz
           curl -sf http://127.0.0.1:5173/ | grep -q 'id="root"'
 
-          echo "--- Proxied API CRUD Round-Trip via nginx ---"
+          echo "--- Unauthenticated Guard Check (401) ---"
+          UNAUTH_CODE=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5173/api/tasks)
+          test "$UNAUTH_CODE" -eq 401
+
+          echo "--- Demo Accounts & RBAC Role Login Smoke Test ---"
+          curl -sf http://127.0.0.1:5173/api/auth/demo-accounts | grep -q 'admin@taskassistant.demo'
+
+          ADMIN_LOGIN=$(curl -sf -X POST http://127.0.0.1:5173/api/auth/login \
+            -H 'Content-Type: application/json' \
+            -d '{"email":"admin@taskassistant.demo","password":"AdminDemo!123"}')
+          TOKEN=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["access_token"])' "$ADMIN_LOGIN")
+
+          VIEWER_LOGIN=$(curl -sf -X POST http://127.0.0.1:5173/api/auth/login \
+            -H 'Content-Type: application/json' \
+            -d '{"email":"viewer@taskassistant.demo","password":"ViewerDemo!123"}')
+          VIEWER_TOKEN=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["access_token"])' "$VIEWER_LOGIN")
+          DENY_CODE=$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:5173/api/tasks \
+            -H "Authorization: Bearer ${VIEWER_TOKEN}" \
+            -H 'Content-Type: application/json' \
+            -d '{"title":"Blocked","priority":"low"}')
+          test "$DENY_CODE" -eq 403
+
+          echo "--- Proxied RBAC API CRUD Round-Trip via nginx ---"
           CREATED=$(curl -sf -X POST http://127.0.0.1:5173/api/tasks \
+            -H "Authorization: Bearer ${TOKEN}" \
             -H 'Content-Type: application/json' \
             -d '{"title":"CI Smoke Test Task","priority":"high"}')
           echo "$CREATED"
           TASK_ID=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["id"])' "$CREATED")
-          curl -sf "http://127.0.0.1:5173/api/tasks?status=open" | grep -q "CI Smoke Test Task"
-          curl -sf -X PATCH "http://127.0.0.1:5173/api/tasks/${TASK_ID}" \
+          curl -sf -H "Authorization: Bearer ${TOKEN}" "http://127.0.0.1:5173/api/tasks?status=open" | grep -q "CI Smoke Test Task"
+          curl -sf -X PATCH -H "Authorization: Bearer ${TOKEN}" "http://127.0.0.1:5173/api/tasks/${TASK_ID}" \
             -H 'Content-Type: application/json' \
             -d '{"status":"completed"}' | grep -q '"status":"completed"'
+          curl -sf -X DELETE -H "Authorization: Bearer ${TOKEN}" "http://127.0.0.1:5173/api/tasks/${TASK_ID}" | grep -q '"deleted"'
 
           echo "--- Graceful Unconfigured Agent Check (503) ---"
           HTTP_CODE=$(curl -s -o /tmp/agent.json -w '%{http_code}' -X POST http://127.0.0.1:5173/api/agent/chat \
+            -H "Authorization: Bearer ${TOKEN}" \
             -H 'Content-Type: application/json' \
             -d '{"message":"List open tasks"}')
           echo "Agent HTTP status: ${HTTP_CODE}"
           test "$HTTP_CODE" -eq 503
           grep -q 'provider_unconfigured' /tmp/agent.json
-          echo "All full-stack smoke tests passed!"
+          echo "All full-stack RBAC smoke tests passed!"
 
       - name: Dump container logs on failure
         if: failure()

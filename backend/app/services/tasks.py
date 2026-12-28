@@ -57,3 +57,13 @@ def update_task(db: Session, task_id: int, status: str) -> dict:
     db.commit()
     db.refresh(task)
     return serialize_task(task)
+
+
+def delete_task(db: Session, task_id: int) -> dict:
+    task = db.get(Task, task_id)
+    if task is None:
+        raise TaskNotFoundError(f"Task {task_id} does not exist.")
+    data = serialize_task(task)
+    db.delete(task)
+    db.commit()
+    return data

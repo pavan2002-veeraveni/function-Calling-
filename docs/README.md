@@ -9,6 +9,7 @@ Welcome to the documentation for **Task Assistant**, a full-stack reference impl
 | [CODEBASE.md](./CODEBASE.md) | Directory tree and module-by-module guide across `backend/`, `frontend/`, `traces/`, and `.github/` |
 | [IMPLEMENTATION_PLAN.md](./IMPLEMENTATION_PLAN.md) | Incremental build plan mapped to Topic 4 Tasks 1–5, UI/Docker/CI-CD phases, and Stretch Task roadmap |
 | [API_AND_SCHEMAS.md](./API_AND_SCHEMAS.md) | REST API endpoints, strict JSON Schema tool definitions, structured error codes, and trace event format |
+| [RBAC.md](./RBAC.md) | Role-Based Access Control matrix, authentication design, tool-level enforcement, and module updates |
 | [CICD_AND_DOCKER.md](./CICD_AND_DOCKER.md) | Single full-stack GitHub Actions CI/CD pipeline, multi-stage Docker builds, nginx reverse proxy, and Compose configuration |
 | [REQUIREMENTS_EVALUATION.md](./REQUIREMENTS_EVALUATION.md) | Complete quality audit against every Topic 4 rubric criterion, deliverable, guardrail, and submission checklist item |
 

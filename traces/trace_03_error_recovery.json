@@ -1,61 +1,67 @@
 {
-  "trace_id": "558799696fef",
+  "trace_id": "55109cae7a06",
   "events": [
     {
-      "timestamp": "2026-12-28T10:58:14.447484+00:00",
-      "trace_id": "558799696fef",
+      "timestamp": "2026-12-28T11:31:38.358002+00:00",
+      "trace_id": "55109cae7a06",
       "event": "model_call",
       "hop": 1,
       "attempt": 1,
+      "actor_role": "admin",
       "tool_call_count": 4,
       "duration_ms": 0.0
     },
     {
-      "timestamp": "2026-12-28T10:58:14.447647+00:00",
-      "trace_id": "558799696fef",
+      "timestamp": "2026-12-28T11:31:38.358033+00:00",
+      "trace_id": "55109cae7a06",
       "event": "tool_call",
       "call_id": "err_1",
       "tool_name": "drop_database",
+      "actor_role": "admin",
       "ok": false,
       "error_code": "unknown_tool",
-      "duration_ms": 0.01
+      "duration_ms": 0.0
     },
     {
-      "timestamp": "2026-12-28T10:58:14.447986+00:00",
-      "trace_id": "558799696fef",
+      "timestamp": "2026-12-28T11:31:38.358085+00:00",
+      "trace_id": "55109cae7a06",
       "event": "tool_call",
       "call_id": "err_2",
       "tool_name": "create_task",
+      "actor_role": "admin",
       "ok": false,
       "error_code": "malformed_json",
-      "duration_ms": 0.11
+      "duration_ms": 0.04
     },
     {
-      "timestamp": "2026-12-28T10:58:14.448142+00:00",
-      "trace_id": "558799696fef",
+      "timestamp": "2026-12-28T11:31:38.358124+00:00",
+      "trace_id": "55109cae7a06",
       "event": "tool_call",
       "call_id": "err_3",
       "tool_name": "create_task",
+      "actor_role": "admin",
       "ok": false,
       "error_code": "invalid_arguments",
-      "duration_ms": 0.07
+      "duration_ms": 0.03
     },
     {
-      "timestamp": "2026-12-28T10:58:14.452046+00:00",
-      "trace_id": "558799696fef",
+      "timestamp": "2026-12-28T11:31:38.360862+00:00",
+      "trace_id": "55109cae7a06",
       "event": "tool_call",
       "call_id": "err_4",
       "tool_name": "update_task",
+      "actor_role": "admin",
       "ok": false,
       "error_code": "not_found",
-      "duration_ms": 3.86
+      "duration_ms": 2.71
     },
     {
-      "timestamp": "2026-12-28T10:58:14.452120+00:00",
-      "trace_id": "558799696fef",
+      "timestamp": "2026-12-28T11:31:38.360914+00:00",
+      "trace_id": "55109cae7a06",
       "event": "model_call",
       "hop": 2,
       "attempt": 1,
+      "actor_role": "admin",
       "tool_call_count": 0,
       "duration_ms": 0.0
     }

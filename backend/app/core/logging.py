@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import threading
 from datetime import datetime, timezone
@@ -40,7 +41,12 @@ class TraceRecorder:
             self.events.append(event)
 
     def save(self, directory: str | Path | None = None, filename: str | None = None) -> Path:
-        out_dir = Path(directory) if directory is not None else Path(__file__).resolve().parents[3] / "traces"
+        if directory is not None:
+            out_dir = Path(directory)
+        elif os.getenv("VERCEL"):
+            out_dir = Path("/tmp/traces")
+        else:
+            out_dir = Path(__file__).resolve().parents[3] / "traces"
         out_dir.mkdir(parents=True, exist_ok=True)
         fname = filename or f"trace_{self.trace_id}.json"
         path = out_dir / fname

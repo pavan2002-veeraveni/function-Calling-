@@ -1,11 +1,18 @@
+import os
 import secrets
 
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+def _default_database_url() -> str:
+    if os.getenv("VERCEL"):
+        return "sqlite:////tmp/task_assistant.db"
+    return "sqlite:///./task_assistant.db"
+
+
 class Settings(BaseSettings):
-    database_url: str = "sqlite:///./task_assistant.db"
+    database_url: str = _default_database_url()
     cors_origins: str = "http://localhost:5173"
     openai_api_key: str = ""
     openai_model: str = "gpt-4o-mini"

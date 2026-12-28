@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -216,15 +217,19 @@ def agent_chat(
 
 @app.get("/api/traces")
 def list_traces(_: User = Depends(require_permission(Permission.TRACES_READ))):
-    traces_dir = Path(__file__).resolve().parents[2] / "traces"
-    if not traces_dir.exists():
+    candidate_dirs = [Path(__file__).resolve().parents[2] / "traces"]
+    if os.getenv("VERCEL"):
+        candidate_dirs.append(Path("/tmp/traces"))
+
+    all_paths: list[Path] = []
+    for d in candidate_dirs:
+        if d.exists():
+            all_paths.extend(d.glob("trace_*.json"))
+    if not all_paths:
         return {"traces": []}
+
     items = []
-    trace_paths = sorted(
-        traces_dir.glob("trace_*.json"),
-        key=lambda p: p.stat().st_mtime,
-        reverse=True,
-    )
+    trace_paths = sorted(all_paths, key=lambda p: p.stat().st_mtime, reverse=True)
     for path in trace_paths[:50]:
         try:
             payload = json.loads(path.read_text(encoding="utf-8"))

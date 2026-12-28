@@ -4,6 +4,7 @@ Welcome to the documentation for **Task Assistant**, a full-stack reference impl
 
 | Document | Purpose |
 | --- | --- |
+| [PROJECT_DOCUMENT.md](./PROJECT_DOCUMENT.md) | Complete 14-section assessor-ready project document (planning through testing, results, and submission checklist) |
 | [ARCHITECTURE.md](./ARCHITECTURE.md) | System overview, component boundaries, runtime topology, and Mermaid architecture diagrams |
 | [SYSTEM_DESIGN.md](./SYSTEM_DESIGN.md) | Function-calling dispatch loop, parallel read execution, guardrails, error envelopes, database schema, and security design |
 | [CODEBASE.md](./CODEBASE.md) | Directory tree and module-by-module guide across `backend/`, `frontend/`, `traces/`, and `.github/` |

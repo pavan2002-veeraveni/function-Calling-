@@ -1,0 +1,286 @@
+name: Full-Stack CI/CD Pipeline
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHON_VERSION: "3.11"
+  NODE_VERSION: "20"
+  REGISTRY: ghcr.io
+  BACKEND_IMAGE_NAME: ${{ github.repository }}/backend
+  FRONTEND_IMAGE_NAME: ${{ github.repository }}/frontend
+
+jobs:
+  # ─────────────────────────────────────────────────────────────
+  # 1. Secret Hygiene & Repository Policy Checks
+  # ─────────────────────────────────────────────────────────────
+  secret-hygiene:
+    name: Secret Hygiene Scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Ensure no .env file is committed
+        run: |
+          if git ls-files | grep -E '(^|/)\.env($|\.)' | grep -v '\.env\.example$'; then
+            echo "::error::Committed .env file detected. Remove it and rotate any credentials."
+            exit 1
+          fi
+          echo "Clean: no .env files committed."
+
+      - name: Scan source, docs, and traces for leaked API keys
+        run: |
+          if grep -rnE '(sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN (RSA|EC|OPENSSH|PRIVATE) KEY-----)' \
+            backend/ frontend/src/ traces/ docs/ docker-compose.yml README.md 2>/dev/null; then
+            echo "::error::Potential secret detected in repository!"
+            exit 1
+          fi
+          echo "Clean: no secret patterns found."
+
+  # ─────────────────────────────────────────────────────────────
+  # 2. Backend CI: Syntax, Tests, Deterministic CLI Runner & Traces
+  # ─────────────────────────────────────────────────────────────
+  backend-ci:
+    name: Backend CI (Pytest & Traces)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install backend dependencies
+        run: pip install --upgrade pip && pip install -r requirements.txt
+
+      - name: Verify Python bytecode compilation
+        run: python -m compileall -q app tests cli_runner.py
+
+      - name: Run pytest suite (unit + integration)
+        env:
+          DATABASE_URL: sqlite:///./ci_test.db
+          OPENAI_API_KEY: ""
+        run: pytest -v
+
+      - name: Run deterministic CLI runner and validate JSON traces
+        run: |
+          python cli_runner.py
+          python -c "
+          import json, pathlib
+          traces = sorted(pathlib.Path('../traces').glob('trace_*.json'))
+          assert len(traces) >= 3, f'Expected >= 3 traces, found {len(traces)}'
+          for path in traces:
+              data = json.loads(path.read_text(encoding='utf-8'))
+              assert 'trace_id' in data and isinstance(data.get('events'), list) and len(data['events']) > 0
+              print(f'Validated {path.name}: {len(data[\"events\"])} events')
+          "
+
+      - name: Upload generated trace artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: function-calling-traces
+          path: traces/trace_*.json
+          retention-days: 14
+
+  # ─────────────────────────────────────────────────────────────
+  # 3. Frontend CI: Install, TypeScript Check & Production Build
+  # ─────────────────────────────────────────────────────────────
+  frontend-ci:
+    name: Frontend CI (Typecheck & Build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: TypeScript type check
+        run: npx tsc --noEmit
+
+      - name: Build production bundle (same-origin /api proxy)
+        env:
+          VITE_API_URL: ""
+        run: npm run build
+
+      - name: Upload frontend dist artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend/dist
+          retention-days: 14
+
+  # ─────────────────────────────────────────────────────────────
+  # 4. Docker Build & Full-Stack Compose Smoke Test
+  # ─────────────────────────────────────────────────────────────
+  docker-build-and-smoke:
+    name: Docker Build & Full-Stack Smoke Test
+    runs-on: ubuntu-latest
+    needs: [secret-hygiene, backend-ci, frontend-ci]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Validate docker-compose.yml syntax
+        run: docker compose config >/dev/null
+
+      - name: Build backend & frontend containers
+        run: docker compose build
+
+      - name: Start full stack (Postgres + FastAPI + nginx/React)
+        env:
+          POSTGRES_PORT: "5432"
+          BACKEND_PORT: "8000"
+          FRONTEND_PORT: "5173"
+        run: docker compose up -d --wait --wait-timeout 90
+
+      - name: Smoke test end-to-end API, proxy, and SPA
+        run: |
+          set -euo pipefail
+          echo "--- Direct Backend Health ---"
+          curl -sf http://127.0.0.1:8000/api/health | tee /tmp/health.json
+          grep -q '"status":"ok"' /tmp/health.json
+
+          echo "--- Frontend Health & SPA ---"
+          curl -sf http://127.0.0.1:5173/healthz
+          curl -sf http://127.0.0.1:5173/ | grep -q 'id="root"'
+
+          echo "--- Proxied API CRUD Round-Trip via nginx ---"
+          CREATED=$(curl -sf -X POST http://127.0.0.1:5173/api/tasks \
+            -H 'Content-Type: application/json' \
+            -d '{"title":"CI Smoke Test Task","priority":"high"}')
+          echo "$CREATED"
+          TASK_ID=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["id"])' "$CREATED")
+          curl -sf "http://127.0.0.1:5173/api/tasks?status=open" | grep -q "CI Smoke Test Task"
+          curl -sf -X PATCH "http://127.0.0.1:5173/api/tasks/${TASK_ID}" \
+            -H 'Content-Type: application/json' \
+            -d '{"status":"completed"}' | grep -q '"status":"completed"'
+
+          echo "--- Graceful Unconfigured Agent Check (503) ---"
+          HTTP_CODE=$(curl -s -o /tmp/agent.json -w '%{http_code}' -X POST http://127.0.0.1:5173/api/agent/chat \
+            -H 'Content-Type: application/json' \
+            -d '{"message":"List open tasks"}')
+          echo "Agent HTTP status: ${HTTP_CODE}"
+          test "$HTTP_CODE" -eq 503
+          grep -q 'provider_unconfigured' /tmp/agent.json
+          echo "All full-stack smoke tests passed!"
+
+      - name: Dump container logs on failure
+        if: failure()
+        run: docker compose logs --no-color
+
+      - name: Tear down full stack
+        if: always()
+        run: docker compose down -v --remove-orphans
+
+  # ─────────────────────────────────────────────────────────────
+  # 5. Publish Versioned Images to GitHub Container Registry
+  # ─────────────────────────────────────────────────────────────
+  publish-images:
+    name: Publish Docker Images (GHCR)
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [docker-build-and-smoke]
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Lowercase repository image names
+        id: meta
+        run: |
+          echo "backend=${REGISTRY}/$(echo "${BACKEND_IMAGE_NAME}" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
+          echo "frontend=${REGISTRY}/$(echo "${FRONTEND_IMAGE_NAME}" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push backend image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.backend }}:${{ github.sha }}
+            ${{ steps.meta.outputs.backend }}:latest
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+
+      - name: Build and push frontend image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./frontend
+          push: true
+          build-args: |
+            VITE_API_URL=
+          tags: |
+            ${{ steps.meta.outputs.frontend }}:${{ github.sha }}
+            ${{ steps.meta.outputs.frontend }}:latest
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
+
+  # ─────────────────────────────────────────────────────────────
+  # 6. Production Deployment Gate
+  # ─────────────────────────────────────────────────────────────
+  deploy:
+    name: Deploy to Production
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [publish-images]
+    environment: production
+    steps:
+      - name: Trigger deployment webhook (if configured)
+        env:
+          DEPLOY_WEBHOOK_URL: ${{ secrets.DEPLOY_WEBHOOK_URL }}
+        run: |
+          if [ -n "$DEPLOY_WEBHOOK_URL" ]; then
+            echo "Triggering production deployment webhook..."
+            curl -sf -X POST "$DEPLOY_WEBHOOK_URL" \
+              -H "Content-Type: application/json" \
+              -d "{\"sha\":\"${{ github.sha }}\",\"ref\":\"${{ github.ref }}\"}"
+            echo "Deployment webhook triggered successfully."
+          else
+            echo "Images published to GHCR for commit ${{ github.sha }}."
+            echo "Set the DEPLOY_WEBHOOK_URL secret in the 'production' environment to enable automatic deployment."
+          fi

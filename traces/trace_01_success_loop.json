@@ -1,0 +1,33 @@
+{
+  "trace_id": "b24f799ad29d",
+  "events": [
+    {
+      "timestamp": "2026-12-28T10:58:14.404629+00:00",
+      "trace_id": "b24f799ad29d",
+      "event": "model_call",
+      "hop": 1,
+      "attempt": 1,
+      "tool_call_count": 1,
+      "duration_ms": 0.01
+    },
+    {
+      "timestamp": "2026-12-28T10:58:14.424155+00:00",
+      "trace_id": "b24f799ad29d",
+      "event": "tool_call",
+      "call_id": "call_1",
+      "tool_name": "create_task",
+      "ok": true,
+      "error_code": null,
+      "duration_ms": 19.46
+    },
+    {
+      "timestamp": "2026-12-28T10:58:14.424223+00:00",
+      "trace_id": "b24f799ad29d",
+      "event": "model_call",
+      "hop": 2,
+      "attempt": 1,
+      "tool_call_count": 0,
+      "duration_ms": 0.01
+    }
+  ]
+}
